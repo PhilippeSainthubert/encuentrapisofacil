@@ -393,7 +393,7 @@ function serveDossierDoc(req, res, token, id) {
 
 // ---------- estáticos ----------
 const STATIC = {
-  '/': ['index.html', 'text/html; charset=utf-8', false],
+  '/': ['landing/index.html', 'text/html; charset=utf-8', false],
   '/app': ['public/app.html', 'text/html; charset=utf-8', true],
   '/app.js': ['public/app.js', 'text/javascript; charset=utf-8', true],
 };
