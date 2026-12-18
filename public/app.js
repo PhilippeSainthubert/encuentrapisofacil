@@ -111,7 +111,7 @@ async function viewDocs() {
 
 // ---------- búsqueda ----------
 async function viewBusqueda() {
-  const p = state.me.prefs || {};
+  const p = state.me.prefs || {}; const ib = state.me.inbound || {};
   document.getElementById('view').innerHTML = `<h1>Qué piso buscas</h1><p class="sub">Solo te avisamos de pisos que cumplen todo esto.</p>
     <div class="card"><div class="grid">
       <div class="full"><label for="p_barrios">Barrios (separados por comas; vacío = cualquiera)</label><input id="p_barrios" value="${esc((p.barrios || []).join(', '))}" placeholder="Gràcia, Poblenou, Sants"></div>
@@ -123,7 +123,15 @@ async function viewBusqueda() {
       <div><label for="p_ch">Dónde quieres las alertas</label><select id="p_ch"><option value="whatsapp" ${p.channel !== 'email' ? 'selected' : ''}>WhatsApp</option><option value="email" ${p.channel === 'email' ? 'selected' : ''}>Email</option></select></div>
       <div class="full"><label for="p_slots">Tus horas libres para visitar (salen en el mensaje)</label><input id="p_slots" value="${esc(p.visit_slots)}" placeholder="entre semana de 18:00 a 21:00 y sábados por la mañana"></div>
     </div><div style="margin-top:16px"><button class="btn" id="saveP">Guardar búsqueda</button></div></div>
-    <p class="muted">Nivel de automatización actual: <b>aprobar con un toque</b>. El mensaje nunca sale sin que lo apruebes tú.</p>`;
+    <p class="muted">Nivel de automatización actual: <b>aprobar con un toque</b>. El mensaje nunca sale sin que lo apruebes tú.</p>
+    <h2>Recibir las alertas de Idealista y otros portales</h2>
+    <div class="card">
+      <p style="margin-top:0">1. Crea tu búsqueda en el portal y activa la alerta por email <b>inmediata</b>.<br>2. En tu correo, reenvía automáticamente esos emails a tu dirección personal:</p>
+      ${ib.email ? `<div class="code">${esc(ib.email)}</div>` : `<div class="muted">Dirección de email aún no configurada en el servidor. Para pruebas o integraciones, la dirección web es:</div><div class="code">${esc(ib.url)}</div>`}
+      <p class="muted">En Gmail: Configuración → Reenvío → Añadir dirección. El código de confirmación de Gmail aparecerá aquí abajo.</p>
+      ${ib.last ? `<div class="muted"><b>Último email recibido</b> (${esc(ib.last.at.replace('T', ' ').slice(0, 16))}): ${esc(ib.last.subject || 'sin asunto')}${ib.last.kind === 'alert' ? ` · ${ib.last.ok} anuncio(s) leído(s) de ${ib.last.found}` : ''}</div>${ib.last.snippet ? `<div class="msgbox" style="margin-top:8px;max-height:200px;overflow:auto">${esc(ib.last.snippet)}</div>` : ''}` : '<div class="muted">Todavía no ha llegado ningún email.</div>'}
+    </div>
+    <p class="muted">${state.me.llm ? 'Modelo de lenguaje activo: ' + esc(state.me.llm) : 'Sin modelo de lenguaje: los mensajes salen de plantilla.'}</p>`;
   on('saveP', 'click', async () => {
     await api('PUT', '/api/prefs', { barrios: val('p_barrios').split(',').map((s) => s.trim()).filter(Boolean), max_price: val('p_price'), min_sqm: val('p_sqm'), min_rooms: val('p_rooms'), furnished: val('p_furn'), no_ground: chk('p_ng'), elevator: chk('p_el'), channel: val('p_ch'), visit_slots: val('p_slots') });
     toast('Búsqueda guardada'); await boot(true);
@@ -153,6 +161,9 @@ async function viewPisos() {
       <div class="muted">${esc(l.barrio)} · ${esc(l.price)} €${l.sqm ? ' · ' + esc(l.sqm) + ' m²' : ''}${l.rooms != null ? ' · ' + esc(l.rooms) + ' hab' : ''}${l.coverage ? ' · tus ingresos cubren ' + esc(l.coverage) + '×' : ''}</div>
       ${l.reasons.length ? `<div class="muted">Motivo: ${esc(l.reasons.join('; '))}</div>` : ''}${l.flags.length ? `<div class="muted">Sin confirmar: ${esc(l.flags.join('; '))}</div>` : ''}</div>
       ${mine.has(l.id) ? '' : `<button class="btn sec sm" data-new="${l.id}">Preparar mensaje</button>`}</div>`).join('') : '<p class="muted">Aún no hay anuncios.</p>'}
+    <h2>Pegar un anuncio o un email de alerta</h2>
+    <p class="muted">Copia el texto de un anuncio que estés viendo, o un email de alerta del portal, y pégalo aquí. Sacamos precio, metros, habitaciones y enlace.</p>
+    <div class="card"><textarea id="pasteT" placeholder="Pega aquí…"></textarea><div style="margin-top:12px"><button class="btn" id="pasteB">Leer anuncios</button></div></div>
     <h2>Añadir un anuncio a mano</h2>
     <p class="muted">Mientras no hay vigilancia automática de portales, pega aquí los datos de un anuncio. Si ya estaba (aunque venga de otro portal), lo detecta como duplicado.</p>
     <div class="card"><div class="grid">
@@ -168,11 +179,20 @@ async function viewPisos() {
     const id = b.dataset.ap; const ta = document.querySelector(`[data-msg="${id}"]`);
     if (ta) await api('PUT', '/api/applications/' + id, { message: ta.value });
     const r = await api('POST', `/api/applications/${id}/approve`);
-    if (r.link) window.open(r.link, '_blank', 'noopener'); else toast('Este anuncio no tiene contacto: usa el enlace del anuncio', true);
+    if (r.kind === 'portal' || !r.link) {
+      try { await navigator.clipboard.writeText(r.message); toast('Mensaje copiado: pégalo en el formulario del anuncio'); } catch { toast('Copia el mensaje y pégalo en el anuncio'); }
+    }
+    if (r.link) window.open(r.link, '_blank', 'noopener');
     await viewPisos();
   })));
   document.querySelectorAll('[data-st]').forEach((b) => (b.onclick = guard(async () => { const [id, st] = b.dataset.st.split(':'); await api('PUT', '/api/applications/' + id, { status: st }); await viewPisos(); })));
   document.querySelectorAll('[data-new]').forEach((b) => (b.onclick = guard(async () => { await api('POST', '/api/applications', { listing_id: Number(b.dataset.new) }); await viewPisos(); })));
+  on('pasteB', 'click', async () => {
+    const { results } = await api('POST', '/api/listings/paste', { text: val('pasteT') });
+    const ok = results.filter((r) => r.ok && !r.duplicate).length, dup = results.filter((r) => r.duplicate).length, bad = results.filter((r) => !r.ok);
+    toast(`${ok} nuevo(s) · ${dup} repetido(s)${bad.length ? ' · ' + bad.length + ' sin datos suficientes' : ''}`, !ok && !dup);
+    await viewPisos();
+  });
   on('addL', 'click', async () => {
     const r = await api('POST', '/api/listings', { url: val('l_url'), title: val('l_title'), barrio: val('l_barrio'), price: val('l_price'), sqm: val('l_sqm'), rooms: val('l_rooms'), floor: val('l_floor'), contact_phone: val('l_phone'), contact_email: val('l_email'), lang: val('l_lang'), elevator: chk('l_el') || null, furnished: chk('l_fu') || null, pets_ok: chk('l_pe') || null });
     toast(r.duplicate ? 'Ya estaba (duplicado)' : `Anuncio añadido · ${r.alerted} aviso(s)`); await viewPisos();

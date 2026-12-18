@@ -8,11 +8,22 @@ import { hashPassword, verifyPassword, createSession, userFromToken, destroySess
 import { seal, open, remove } from './lib/vault.js';
 import { matches, coverage, CONTRACTS } from './lib/matching.js';
 import { buildMessage, sendLink } from './lib/message.js';
+import { extractListings, htmlToText, isGmailForwardConfirmation } from './lib/extract.js';
+import { personalize } from './lib/personalize.js';
+import { startOutboxWorker } from './lib/notify.js';
+import { llmEnabled, llmConfig } from './lib/llm.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const PROD = process.env.NODE_ENV === 'production';
 const BASE_URL = process.env.BASE_URL || `http://localhost:${PORT}`;
+const INBOUND_DOMAIN = process.env.INBOUND_DOMAIN || null;
+const newInboundToken = () => crypto.randomBytes(12).toString('hex');
+function inboundOf(u) {
+  let t = u.inbound_token;
+  if (!t) { t = newInboundToken(); db.prepare('UPDATE users SET inbound_token=? WHERE id=?').run(t, u.id); }
+  return { email: INBOUND_DOMAIN ? `t_${t}@${INBOUND_DOMAIN}` : null, url: `${BASE_URL}/api/inbound/${t}`, last: u.inbound_last ? JSON.parse(u.inbound_last) : null };
+}
 const MAX_DOC = 8 * 1024 * 1024;
 const DOC_KINDS = ['dni', 'contrato_trabajo', 'nomina', 'renta', 'referencia', 'aval', 'otro'];
 const MIMES = ['application/pdf', 'image/jpeg', 'image/png'];
@@ -96,7 +107,7 @@ function profileComplete(p) {
   return !!(p && p.people && p.income && p.contract && p.move_in && p.stay_months);
 }
 
-function queueAlert(user, listing, app) {
+function queueAlert(user, listing) {
   const prefs = prefsOf(user.id);
   const channel = prefs.channel === 'email' ? 'email' : 'whatsapp';
   const body = `Nuevo piso que encaja: ${listing.title || listing.barrio} · ${listing.price} €/mes. Revisa y aprueba el mensaje en ${BASE_URL}/app#pisos`;
@@ -105,22 +116,28 @@ function queueAlert(user, listing, app) {
 }
 
 // Entrada de anuncios. Detecta duplicados entre portales por huella y avisa a quien encaje.
-function ingestListing(raw) {
+const cleanUrl = (u) => u.replace(/[?#].*$/, '');
+function ingestListing(raw, source = 'manual') {
   const price = num(raw.price, 100, 20000, true);
   const sqm = num(raw.sqm, 5, 1000);
   const rooms = num(raw.rooms, 0, 20);
-  const barrio = str(raw.barrio, 80, true);
-  const url = str(raw.url, 500);
+  const barrio = str(raw.barrio, 80);
+  const title = str(raw.title, 140);
+  let url = str(raw.url, 500);
   if (url && !/^https?:\/\//i.test(url)) throw bad('El enlace debe empezar por http(s)://');
-  const fp = sha([barrio.toLowerCase(), Math.round(price / 10), sqm ? Math.round(sqm / 2) : '', rooms ?? ''].join('|'));
+  if (url) url = cleanUrl(url);
+  if (!barrio && !url && !title) throw bad('Falta el barrio, el título o el enlace');
+  const fp = barrio && sqm
+    ? sha([barrio.toLowerCase(), Math.round(price / 10), Math.round(sqm / 2), rooms ?? ''].join('|'))
+    : sha(['u', url || '', (title || '').toLowerCase(), price].join('|'));
   const dupe = db.prepare('SELECT * FROM listings WHERE fingerprint=? OR (url IS NOT NULL AND url=?)').get(fp, url);
   if (dupe) return { listing: listingOut(dupe), duplicate: true, alerted: 0 };
 
-  const r = db.prepare(`INSERT INTO listings(url,fingerprint,portal,title,barrio,price,sqm,rooms,floor,furnished,elevator,pets_ok,lang,contact_phone,contact_email,created)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-    url, fp, str(raw.portal, 40), str(raw.title, 140), barrio, price, sqm, rooms, num(raw.floor, 0, 60),
+  const r = db.prepare(`INSERT INTO listings(url,fingerprint,portal,title,barrio,price,sqm,rooms,floor,furnished,elevator,pets_ok,lang,contact_phone,contact_email,source,created)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    url, fp, str(raw.portal, 40), title, barrio, price, sqm, rooms, num(raw.floor, 0, 60),
     b2i(raw.furnished), b2i(raw.elevator), b2i(raw.pets_ok), raw.lang === 'en' ? 'en' : 'es',
-    str(raw.contact_phone, 30), str(raw.contact_email, 160), now());
+    str(raw.contact_phone, 30), str(raw.contact_email, 160), source, now());
   const listing = db.prepare('SELECT * FROM listings WHERE id=?').get(r.lastInsertRowid);
 
   let alerted = 0;
@@ -130,12 +147,38 @@ function ingestListing(raw) {
     const prefs = prefsOf(user.id);
     if (!matches(listing, prefs, profile).ok) continue;
     const message = buildMessage({ user, profile, prefs, listing });
-    db.prepare('INSERT OR IGNORE INTO applications(user_id,listing_id,status,message,created,updated) VALUES(?,?,?,?,?,?)')
+    const ins = db.prepare('INSERT OR IGNORE INTO applications(user_id,listing_id,status,message,created,updated) VALUES(?,?,?,?,?,?)')
       .run(user.id, listing.id, 'pendiente', message, now(), now());
-    queueAlert(user, listing, null);
+    if (!ins.changes) continue;
+    queueAlert(user, listing);
+    personalizeLater(Number(ins.lastInsertRowid), { user, profile, listing, base: message });
     alerted++;
   }
   return { listing: listingOut(listing), duplicate: false, alerted };
+}
+
+// La alerta sale ya con la plantilla; el modelo mejora el texto después si el usuario no lo ha tocado.
+const pendingPersonalize = new Set();
+function personalizeLater(appId, { user, profile, listing, base }) {
+  if (!llmEnabled()) return;
+  const cov = coverage(profile.income, listing.price);
+  const covStr = cov == null ? null : listing.lang === 'en' ? String(cov) : String(cov).replace('.', ',');
+  const p = personalize({ base, listing, mustInclude: [covStr, user.phone || user.email] })
+    .then((txt) => { if (txt) db.prepare("UPDATE applications SET message=?, updated=? WHERE id=? AND edited=0 AND status='pendiente'").run(txt, now(), appId); })
+    .catch((e) => console.warn('[llm] personalización falló:', e.message))
+    .finally(() => pendingPersonalize.delete(p));
+  pendingPersonalize.add(p);
+}
+export const settle = () => Promise.all([...pendingPersonalize]);
+
+async function ingestText(text, source) {
+  const found = await extractListings(text);
+  const results = [];
+  for (const f of found) {
+    try { results.push({ ok: true, ...ingestListing(f, source) }); }
+    catch (e) { results.push({ ok: false, error: e.message, url: f.url || null }); }
+  }
+  return results;
 }
 
 // ---------- rutas de API ----------
@@ -150,8 +193,8 @@ route('POST', '/api/signup', async (ctx) => {
   if (typeof b.password !== 'string' || b.password.length < 10) throw bad('La contraseña necesita al menos 10 caracteres');
   if (!b.consent) throw bad('Hace falta aceptar el tratamiento de datos');
   if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) throw bad('Ya existe una cuenta con ese email');
-  const r = db.prepare('INSERT INTO users(email,name,phone,pass,created) VALUES(?,?,?,?,?)')
-    .run(email, str(b.name, 80, true), str(b.phone, 30), hashPassword(b.password), now());
+  const r = db.prepare('INSERT INTO users(email,name,phone,pass,created,inbound_token) VALUES(?,?,?,?,?,?)')
+    .run(email, str(b.name, 80, true), str(b.phone, 30), hashPassword(b.password), now(), newInboundToken());
   const s = createSession(Number(r.lastInsertRowid));
   json(ctx.res, 201, { ok: true }, setSessionCookie(ctx.res, s.token, s.expires));
 }, { auth: false });
@@ -177,7 +220,7 @@ route('GET', '/api/me', async (ctx) => {
   json(ctx.res, 200, {
     user: publicUser(u), profile: publicProfile(profileOf(u.id)), prefs: prefsOf(u.id),
     profileComplete: profileComplete(profileOf(u.id)), staleDocs: docs.filter((d) => d.expires && d.expires < now()).length,
-    contracts: CONTRACTS,
+    contracts: CONTRACTS, inbound: inboundOf(u), llm: llmEnabled() ? llmConfig().model : null,
   });
 });
 
@@ -325,7 +368,8 @@ route('PUT', '/api/applications/(\\d+)', async (ctx, id) => {
   const a = ownApp(ctx, id); const b = await readJson(ctx.req);
   const message = b.message != null ? str(b.message, 3000, true) : a.message;
   const status = b.status != null ? (STATUSES.includes(b.status) ? b.status : (() => { throw bad('Estado no válido'); })()) : a.status;
-  db.prepare('UPDATE applications SET message=?, status=?, notes=?, updated=? WHERE id=?').run(message, status, b.notes != null ? str(b.notes, 500) : a.notes, now(), a.id);
+  db.prepare('UPDATE applications SET message=?, status=?, notes=?, edited=?, updated=? WHERE id=?')
+    .run(message, status, b.notes != null ? str(b.notes, 500) : a.notes, b.message != null && message !== a.message ? 1 : a.edited, now(), a.id);
   json(ctx.res, 200, { ok: true });
 });
 // "Aprobar con un toque": devuelve el enlace que abre WhatsApp o el correo con el texto escrito. Pulsa enviar el usuario.
@@ -334,8 +378,49 @@ route('POST', '/api/applications/(\\d+)/approve', async (ctx, id) => {
   if (ctx.user.state !== 'active') throw bad('Tu búsqueda está en pausa');
   const listing = db.prepare('SELECT * FROM listings WHERE id=?').get(a.listing_id);
   db.prepare("UPDATE applications SET status='aprobado', updated=? WHERE id=? AND status='pendiente'").run(now(), a.id);
-  json(ctx.res, 200, { ok: true, link: sendLink({ listing, message: a.message, channel: prefsOf(ctx.user.id).channel }) });
+  const channel = prefsOf(ctx.user.id).channel;
+  const link = sendLink({ listing, message: a.message, channel });
+  const kind = !link ? null : link.startsWith('https://wa.me/') ? 'whatsapp' : link.startsWith('mailto:') ? 'email' : 'portal';
+  json(ctx.res, 200, { ok: true, link, kind, message: a.message });
 });
+
+// Pegar un anuncio o un email de alerta: se extraen los anuncios del texto, sin descargar nada del portal.
+route('POST', '/api/listings/paste', async (ctx) => {
+  const b = await readJson(ctx.req, 1024 * 1024);
+  const text = str(b.text, 500000, true);
+  json(ctx.res, 200, { results: await ingestText(/<[a-z][\s\S]*>/i.test(text) ? htmlToText(text) : text, 'paste') });
+});
+
+// Emails de alerta reenviados. Acepta JSON (Postmark, Cloudflare Email Workers, etc.) o texto plano.
+// La ruta lleva el token del usuario; también vale /api/inbound con el destinatario t_<token>@INBOUND_DOMAIN.
+async function inbound(ctx, token) {
+  const ct = ctx.req.headers['content-type'] || '';
+  let subject = '', text = '', html = '', to = '';
+  if (ct.startsWith('application/json')) {
+    const b = await readJson(ctx.req, 3 * 1024 * 1024);
+    subject = String(b.subject || b.Subject || '');
+    text = String(b.text || b.TextBody || b.plain || b['body-plain'] || '');
+    html = String(b.html || b.HtmlBody || b['body-html'] || '');
+    to = String(b.to || b.To || b.recipient || b.OriginalRecipient || '');
+  } else {
+    text = (await readBody(ctx.req, 3 * 1024 * 1024)).toString('utf8');
+  }
+  if (!token) token = (to.match(/t_([a-f0-9]{24})@/i) || [])[1];
+  const user = token && db.prepare('SELECT * FROM users WHERE inbound_token=?').get(String(token).toLowerCase());
+  if (!user) throw new HttpError(404, 'Destino desconocido');
+  if (!rateLimit('in:' + user.id, 60)) throw new HttpError(429, 'Demasiados emails');
+  const body = (text || '') + '\n' + (html ? htmlToText(html) : '');
+  if (isGmailForwardConfirmation(subject, body)) {
+    db.prepare('UPDATE users SET inbound_last=? WHERE id=?').run(JSON.stringify({ at: now(), kind: 'gmail', subject: subject.slice(0, 200), snippet: body.slice(0, 1500) }), user.id);
+    return json(ctx.res, 200, { ok: true, kind: 'gmail-confirmation' });
+  }
+  const results = await ingestText(body, 'email');
+  const ok = results.filter((r) => r.ok).length;
+  db.prepare('UPDATE users SET inbound_last=? WHERE id=?').run(JSON.stringify({ at: now(), kind: 'alert', subject: subject.slice(0, 200), found: results.length, ok, snippet: ok ? null : body.slice(0, 800) }), user.id);
+  json(ctx.res, 200, { ok: true, results });
+}
+route('POST', '/api/inbound/([a-f0-9]{24})', (ctx, t) => inbound(ctx, t), { auth: false });
+route('POST', '/api/inbound', (ctx) => inbound(ctx, null), { auth: false });
 
 // --- lista de espera (pública) ---
 route('POST', '/api/waitlist', async (ctx) => {
@@ -438,5 +523,9 @@ const server = http.createServer(async (req, res) => {
 
 export { server, ingestListing };
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  server.listen(PORT, () => console.log(`Encuentra Piso Fácil en ${BASE_URL}  (app: ${BASE_URL}/app)`));
+  server.listen(PORT, () => {
+    console.log(`Encuentra Piso Fácil en ${BASE_URL}  (app: ${BASE_URL}/app)`);
+    console.log(llmEnabled() ? `Modelo: ${llmConfig().model} en ${llmConfig().base}` : 'Sin modelo de lenguaje: plantillas y reglas.');
+  });
+  startOutboxWorker();
 }
