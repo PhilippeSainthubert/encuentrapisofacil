@@ -2,5 +2,6 @@
   "framework": null,
   "buildCommand": "",
   "installCommand": "",
-  "outputDirectory": "landing"
+  "outputDirectory": "landing",
+  "cleanUrls": true
 }

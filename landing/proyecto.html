@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>El proyecto · Encuentra Piso Fácil</title>
+<style>
+  :root{--bg:#faf7f2;--ink:#1d2433;--muted:#5b6475;--line:#e6dfd3;--accent:#e4572e;--accent-d:#c2431f;--ok:#1f7a4d;--card:#fff}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+  .wrap{max-width:860px;margin:0 auto;padding:0 22px}
+  header{padding:18px 0;border-bottom:1px solid var(--line);background:#fff}
+  header .wrap{display:flex;justify-content:space-between;align-items:center}
+  .logo{font-weight:800;letter-spacing:-.02em;text-decoration:none}.logo span{color:var(--accent)}
+  header a.b{color:var(--muted);font-size:.9rem}
+  h1{font-size:clamp(1.9rem,4.5vw,2.8rem);letter-spacing:-.03em;line-height:1.1;margin:44px 0 12px}
+  h2{font-size:1.5rem;letter-spacing:-.02em;margin:0 0 10px}
+  h3{margin:0 0 4px;font-size:1.02rem}
+  .lead{font-size:1.15rem;color:var(--muted);max-width:40em}
+  section{padding:38px 0;border-top:1px solid var(--line)}
+  .goal{background:var(--ink);color:#fff;border-radius:18px;padding:28px;margin:26px 0 8px}
+  .goal b{color:#ffb59f}
+  .goal p{margin:0 0 10px}.goal p:last-child{margin:0}
+  .grid{display:grid;gap:14px;grid-template-columns:1fr 1fr}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card p{margin:0;color:var(--muted);font-size:.95rem}
+  ul.t{list-style:none;padding:0;margin:0}
+  ul.t li{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 16px;margin-bottom:10px}
+  .st{flex:none;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;border-radius:999px;padding:3px 10px;margin-top:2px}
+  .st.done{background:#dff3e8;color:var(--ok)}
+  .st.todo{background:#fde9e1;color:var(--accent-d)}
+  .st.block{background:#fff4d6;color:#8a6200}
+  li small{display:block;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.94rem}
+  th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f3efe7;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  tr:last-child td{border-bottom:0}
+  .rule{border-left:4px solid var(--accent);background:#fff;padding:12px 16px;border-radius:0 12px 12px 0;margin:10px 0}
+  footer{padding:30px 0 60px;color:var(--muted);font-size:.85rem}
+  @media(max-width:700px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="logo" href="/">Encuentra<span>PisoFácil</span></a><a class="b" href="/">← Volver a la landing</a></div></header>
+
+<div class="wrap">
+  <h1>El proyecto</h1>
+  <p class="lead">Un piloto automático para buscar piso en España: avisa en minutos cuando sale un piso que encaja, escribe al anunciante con un mensaje completo y ayuda a cerrar la visita antes que nadie.</p>
+
+  <div class="goal">
+    <p><b>Qué queremos lograr.</b> Que quien busca piso en una ciudad tensionada consiga visitas antes y con menos esfuerzo, sin regalar sus datos ni caer en estafas.</p>
+    <p><b>Primera meta medible.</b> Demostrar con 20 inquilinos reales en Barcelona que consiguen visitas antes que los demás: al menos la mitad logra una visita en la primera semana y más de 5 pagarían por repetir.</p>
+  </div>
+
+  <section>
+    <h2>De dónde sale</h2>
+    <p>El caso Amposta 29 (dic. 2026), visto desde el lado del propietario: un piso de 1.200 €/mes en Barcelona recibió 143 candidatos en 3 días y se alquiló en unas 57 horas con un agente de IA contestando a todos. Tres pruebas: la velocidad decide, el propietario filtra siempre por lo mismo (ingresos, contrato, personas, mascotas, entrada, duración) y la automatización funciona pero tiene límites claros. El producto está diseñado alrededor de esos límites.</p>
+  </section>
+
+  <section>
+    <h2>Lo que hay que hacer</h2>
+    <p style="color:var(--muted)">Estado a 18 de diciembre de 2026.</p>
+    <h3 style="margin-top:18px">Hecho</h3>
+    <ul class="t">
+      <li><span class="st done">Hecho</span><div>Landing con lista de espera<small>Desplegada en Vercel. El formulario aún no guarda altas allí.</small></div></li>
+      <li><span class="st done">Hecho</span><div>MVP del lado del inquilino<small>Perfil, bóveda cifrada, dossier con enlace que caduca y registro de accesos, filtros, mensaje personalizado, aprobar con un toque, panel de postulaciones, pausa y “ya tengo piso”, borrado de cuenta. 8 pruebas de extremo a extremo.</small></div></li>
+    </ul>
+    <h3 style="margin-top:18px">Siguiente</h3>
+    <ul class="t">
+      <li><span class="st todo">Por hacer</span><div>Recoger las altas de la lista de espera<small>Conectar el formulario a un servicio o a una base de datos.</small></div></li>
+      <li><span class="st todo">Por hacer</span><div>Publicar la app en un servidor con disco persistente<small>Vercel no vale para la app actual: necesita Postgres en la UE y almacenamiento externo, o un servidor tipo Fly, Railway o Render.</small></div></li>
+      <li><span class="st todo">Por hacer</span><div>Alertas reales por WhatsApp Business y email con dominio propio<small>Hoy se escriben en una tabla y en el log.</small></div></li>
+      <li><span class="st todo">Por hacer</span><div>Mensaje redactado con un modelo de lenguaje<small>Hoy es una plantilla en español e inglés.</small></div></li>
+      <li><span class="st todo">Por hacer</span><div>Elegir nombre definitivo, dominio y email de contacto<small>El nombre y el email actuales son provisionales.</small></div></li>
+      <li><span class="st block">Bloqueado</span><div>Vigilancia automática de portales<small>Espera a la revisión legal de las condiciones de uso de Idealista, Fotocasa y Habitaclia.</small></div></li>
+    </ul>
+    <h3 style="margin-top:18px">En paralelo, fuera del código</h3>
+    <ul class="t">
+      <li><span class="st todo">Por hacer</span><div>Entrevistar a 10 personas que buscan piso ahora en Barcelona</div></li>
+      <li><span class="st todo">Por hacer</span><div>Pedir presupuesto a un abogado de protección de datos y vivienda<small>RGPD, condiciones de los portales y Ley 12/2023.</small></div></li>
+      <li><span class="st todo">Por hacer</span><div>Probar el flujo completo con un inquilino real, aprobando cada envío a mano</div></li>
+      <li><span class="st todo">Por decidir</span><div>Empezar por el lado del inquilino, por el del propietario o por los dos</div></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Fases y criterio para pasar a la siguiente</h2>
+    <table>
+      <tr><th>Fase</th><th>Qué se hace</th><th>Criterio para seguir</th></tr>
+      <tr><td>1. Validar a mano<br><small>2–3 semanas</small></td><td>Servir a 10–20 personas en Barcelona con un agente que vigila, redacta y avisa, y la persona aprueba cada envío. Cobrar algo desde el principio.</td><td>La mitad consigue una visita en la primera semana y más de 5 pagarían por repetir.</td></tr>
+      <tr><td>2. Legal<br><small>en paralelo</small></td><td>Protección de datos, condiciones de los portales y Ley de vivienda.</td><td>Un esquema legal escrito para el MVP.</td></tr>
+      <tr><td>3. MVP<br><small>6–8 semanas</small></td><td>Perfil, bóveda, dossier, filtros, uno o dos portales, alertas oficiales y aprobar con un toque.</td><td>100 usuarios activos y aviso en menos de 5 minutos de media.</td></tr>
+      <tr><td>4. Pago y empresas</td><td>Pases de búsqueda, primeras empresas de relocation o universidades, piloto automático.</td><td>—</td></tr>
+      <tr><td>5. Ampliar</td><td>Madrid, Valencia y Málaga, más portales, seguimiento de respuestas y línea para propietarios.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Cómo sabremos si funciona</h2>
+    <div class="grid">
+      <div class="card"><h3>Velocidad</h3><p>Minutos desde que sale el anuncio hasta el aviso. Es la promesa del producto.</p></div>
+      <div class="card"><h3>Calidad del mensaje</h3><p>Porcentaje de mensajes que reciben respuesta.</p></div>
+      <div class="card"><h3>Resultado</h3><p>Visitas conseguidas por usuario y semana, y días hasta firmar contrato.</p></div>
+      <div class="card"><h3>Riesgo</h3><p>Cuentas o envíos bloqueados por portales o WhatsApp.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Reglas que no se negocian</h2>
+    <div class="rule"><b>Cero discriminación.</b> Ningún filtro ni dato por nacionalidad, origen, religión u orientación (Ley 15/2022).</div>
+    <div class="rule"><b>Nunca contraseñas.</b> No se guardan ni se piden las de ningún portal.</div>
+    <div class="rule"><b>Documentos solo tras la visita</b>, con permiso explícito y enlace que caduca. Nunca dinero ni DNI antes de visitar.</div>
+    <div class="rule"><b>El usuario decide lo importante.</b> Negociar, pagar o entregar documentos no se automatiza. Cada envío lo pulsa la persona.</div>
+    <div class="rule"><b>Sin spam.</b> Un mensaje por anuncio, solo a pisos que encajan, con límite diario.</div>
+  </section>
+
+  <section>
+    <h2>Riesgos principales</h2>
+    <p>El mayor no es técnico: es depender de portales y de WhatsApp, que pueden bloquear el servicio, y guardar documentos muy sensibles. Antes de cobrar a nadie hay que revisar con un abogado las condiciones de los portales, el RGPD y si cobrar al inquilino puede verse como intermediación bajo la Ley 12/2023. Los precios del plan de negocio (pase de búsqueda de 19–39 €, con piloto automático 49–79 €) son hipótesis a validar, no datos de mercado.</p>
+  </section>
+
+  <footer>Documento de trabajo interno. Código: <a href="https://github.com/PhilippeSainthubert/encuentrapisofacil">github.com/PhilippeSainthubert/encuentrapisofacil</a></footer>
+</div>
+</body>
+</html>
