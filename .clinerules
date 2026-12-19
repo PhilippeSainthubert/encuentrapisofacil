@@ -1,0 +1,24 @@
+# Encuentra Piso Fácil: reglas para el agente
+
+## Qué es
+Piloto automático para buscar piso en alquiler en España, del lado del inquilino: perfil, bóveda de documentos cifrada, dossier con enlace que caduca, alertas de pisos que encajan y un primer mensaje completo para el anunciante que el usuario aprueba con un toque.
+Contexto completo: README.md y landing/proyecto.html (objetivo, tareas, fases, métricas).
+
+## Cómo se trabaja aquí
+- Node 24, sin dependencias externas: módulos `node:sqlite`, `node:crypto`, `node:http`. No añadir paquetes npm sin preguntar.
+- `npm start` arranca en http://localhost:3000 (landing) y /app (la aplicación). Carga `.env` si existe; ver `.env.example`.
+- `npm test` corre las pruebas de extremo a extremo de `test/`. Tienen que pasar todas antes de dar algo por terminado. Cada funcionalidad nueva lleva su prueba.
+- Estructura: `server.js` (rutas y modelo), `lib/` (db, auth, vault, matching, message, extract, llm, personalize, notify), `public/` (app en JS sin framework, con CSP: nada de scripts en línea ni `onclick` en HTML), `landing/` (lo que sirve Vercel).
+- Modelo de lenguaje: cliente compatible con OpenAI en `lib/llm.js` (DeepSeek u Ollama). La app debe seguir funcionando sin modelo.
+- Escapar siempre los datos del usuario al pintar HTML (`esc()`).
+- Textos de la interfaz en español claro, sin anglicismos innecesarios.
+- No hacer commit ni push sin que lo pida el usuario.
+
+## Reglas que no se negocian
+- Ningún filtro, campo ni texto generado sobre nacionalidad, origen, religión u orientación (Ley 15/2022).
+- Nunca pedir, guardar ni escribir contraseñas de portales o de otras cuentas.
+- No automatizar el acceso a portales (Idealista, Fotocasa, Habitaclia…) ni esquivar sus protecciones anti-robots. Los anuncios entran por alertas de email que reenvía el usuario, por texto pegado o por APIs y acuerdos oficiales.
+- No automatizar cuentas personales de WhatsApp. Alertas solo por la API oficial de WhatsApp Business; al anunciante se le escribe con un enlace que abre WhatsApp con el texto y el usuario pulsa enviar.
+- Documentos solo tras la visita y con permiso explícito; el primer mensaje lleva solo el resumen.
+- Nada de anuncios ficticios ni de captar datos con engaños.
+- Lo que extraiga o redacte el modelo se valida: los datos tienen que aparecer en el texto de origen, y el mensaje no puede perder ni inventar datos.
